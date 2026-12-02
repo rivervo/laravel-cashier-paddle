@@ -1,0 +1,43 @@
+[package]
+name = "laravel-cashier-paddle"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Paddle Billing subscriptions, checkouts, and webhooks for Laravel Rust: a port of Laravel Cashier Paddle."
+repository = "https://github.com/rivervo/laravel-cashier-paddle"
+readme = "README.md"
+keywords = ["laravel", "paddle", "billing", "subscriptions", "cashier"]
+categories = ["web-programming", "api-bindings"]
+include = ["src/**", "database/migrations/**", "resources/views/**", "build.rs", "Cargo.toml", "README.md", "LICENSE.md", "rustfmt.toml"]
+
+[features]
+default = ["minijinja"]
+## Registers the `paddle_js()`, `paddle_button()`, and `paddle_checkout()` template functions.
+minijinja = ["laravel-rust/minijinja"]
+## Enables Laravel's SQLite driver. Applications usually enable their driver on `laravel-rust`
+## themselves, so these features only matter when nothing else selects a driver.
+sqlite = ["laravel-rust/database-sqlite"]
+## Enables Laravel's PostgreSQL driver.
+postgres = ["laravel-rust/database-postgres"]
+## Enables Laravel's MySQL and MariaDB driver.
+mysql = ["laravel-rust/database-mysql"]
+
+[dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database"] }
+fixed_decimal = "0.7"
+hex = "0.4"
+icu_decimal = "2.4"
+icu_experimental = "0.7"
+icu_locale_core = "2.4"
+hmac = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+
+[dev-dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
+
+[package.metadata.docs.rs]
+features = ["sqlite"]

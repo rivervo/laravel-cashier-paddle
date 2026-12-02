@@ -1,0 +1,9 @@
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"{% if nonce %} nonce="{{ nonce }}"{% endif %}></script>
+{% if sandbox %}
+<script type="text/javascript"{% if nonce %} nonce="{{ nonce }}"{% endif %}>
+    Paddle.Environment.set('sandbox');
+</script>
+{% endif %}
+<script type="text/javascript"{% if nonce %} nonce="{{ nonce }}"{% endif %}>
+    Paddle.Initialize({{ seller|tojson }});
+</script>

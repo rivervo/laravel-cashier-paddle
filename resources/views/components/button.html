@@ -1,0 +1,11 @@
+<a
+    href='#!'
+    {% if transaction_id %}data-transaction-id='{{ transaction_id }}'{% else %}data-items='{{ items|tojson }}'{% endif %}
+    data-allow-logout='false'
+    {% if customer_id %}data-customer-id='{{ customer_id }}'{% endif %}
+    {% if custom_data %}data-custom-data='{{ custom_data|tojson }}'{% endif %}
+    {% if return_url %}data-success-url='{{ return_url }}'{% endif %}
+    class="{{ class }}"{% for attribute in attributes %} {{ attribute[0] }}="{{ attribute[1] }}"{% endfor %}
+>
+    {{ slot }}
+</a>
