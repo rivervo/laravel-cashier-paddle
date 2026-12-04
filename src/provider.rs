@@ -75,6 +75,8 @@ impl CashierServiceProvider {
     }
 }
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 impl ServiceProvider for CashierServiceProvider {
     fn config(&self, config: &mut Config, env: &Env) {
         config.discover(env!("CARGO_CRATE_NAME"), env);
@@ -85,7 +87,7 @@ impl ServiceProvider for CashierServiceProvider {
         app.instance(self.handlers.clone());
 
         if self.registers_migrations {
-            app.migrations().add(laravel::db::migrations!("database/migrations"));
+            app.migrations().add(migrations());
         }
 
         app.views().namespace("cashier", laravel::embed!("resources/views"));
