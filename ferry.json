@@ -1,0 +1,7 @@
+{
+  "ports": "laravel/cashier-paddle",
+  "parity": "partial",
+  "missing": [
+    "Custom Cashier models (useCustomerModel, useSubscriptionModel, useSubscriptionItemModel, useTransactionModel)"
+  ]
+}
