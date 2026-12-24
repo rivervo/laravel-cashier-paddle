@@ -4,6 +4,9 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-24
+
+- Requires laravel-rust 0.5 (`laravel-rust = "0.5"`). No code changes: the crate uses none of the APIs 0.5 changed. 0.5 runs a query once more when the database connection drops, writes included; the webhook's inserts are covered by the unique `paddle_id` columns of customers, subscriptions and transactions and the unique `(subscription_id, price_id)` of subscription items, so a retried insert fails instead of writing a second row. See the [laravel-rust upgrade guide](https://github.com/laravel/rust-framework/blob/v0.5.0/docs/upgrade.md) for the application side.
 - Security: the webhook route now fails closed. Without `PADDLE_WEBHOOK_SECRET` it rejects every webhook with a `403` and logs an error, instead of handling unsigned requests as Paddle events (anyone could post `subscription.created` or `transaction.completed`). Set `CASHIER_WEBHOOK_VERIFY=false` to accept unsigned webhooks for local testing; a configured secret is always checked. Thanks @Mechazawa, #2.
 - Signatures dated more than five seconds in the future are rejected, as old ones were.
 
