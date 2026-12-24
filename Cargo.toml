@@ -24,6 +24,7 @@ postgres = ["laravel-rust/database-postgres"]
 mysql = ["laravel-rust/database-mysql"]
 
 [dependencies]
+tracing = "0.1"
 laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
 fixed_decimal = "0.7"
 hex = "0.4"

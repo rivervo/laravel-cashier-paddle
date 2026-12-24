@@ -4,6 +4,9 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+- Security: the webhook route now fails closed. Without `PADDLE_WEBHOOK_SECRET` it rejects every webhook with a `403` and logs an error, instead of handling unsigned requests as Paddle events (anyone could post `subscription.created` or `transaction.completed`). Set `CASHIER_WEBHOOK_VERIFY=false` to accept unsigned webhooks for local testing; a configured secret is always checked. Thanks @Mechazawa, #2.
+- Signatures dated more than five seconds in the future are rejected, as old ones were.
+
 ## 0.4.0 — 2026-12-17
 
 - Requires laravel-rust 0.4 (`laravel-rust = "0.4"`; array choices in validation rules, `load_where` on models, a lowercase `Ulid` type). The crate uses none of the changed APIs, so there are no code changes; see laravel-rust's upgrade guide for the application side. Support laravel-rust 0.4, thanks @MElkmeshi, #1.

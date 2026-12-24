@@ -101,10 +101,11 @@ impl ServiceProvider for CashierServiceProvider {
 
         if config.registers_routes {
             let prefix = format!("/{}", config.path.trim_matches('/'));
-            let verifies_signatures = config
-                .webhook_secret
-                .as_deref()
-                .is_some_and(|secret| !secret.is_empty());
+            let verifies_signatures = config.verifies_webhooks
+                || config
+                    .webhook_secret
+                    .as_deref()
+                    .is_some_and(|secret| !secret.is_empty());
 
             app.routing().routes(move |route| {
                 route.prefix(&prefix).group(|route| {

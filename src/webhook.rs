@@ -101,9 +101,11 @@ fn studly(text: &str) -> String {
 }
 
 /// Verifies the `Paddle-Signature` header of a webhook against `PADDLE_WEBHOOK_SECRET`, and
-/// rejects the request with a `403` when it doesn't match or is more than 5 seconds old.
+/// rejects the request with a `403` when it doesn't match, is more than 5 seconds old or newer
+/// than 5 seconds ahead, or when no secret is configured.
 ///
-/// Cashier adds this middleware to its webhook route when `PADDLE_WEBHOOK_SECRET` is set.
+/// Cashier adds this middleware to its webhook route unless `CASHIER_WEBHOOK_VERIFY=false` and
+/// no secret is set.
 #[middleware]
 pub async fn verify_webhook_signature(
     config: Section<CashierConfig>,
@@ -115,6 +117,12 @@ pub async fn verify_webhook_signature(
     let signature = request.header(SIGNATURE_HEADER).map(str::to_owned);
     let content = request.content().cloned().unwrap_or_default();
     let secret = config.webhook_secret.clone().unwrap_or_default();
+
+    if secret.is_empty() {
+        tracing::error!(target: "laravel_cashier_paddle", "Paddle webhook rejected: PADDLE_WEBHOOK_SECRET is not set.");
+
+        return Err(laravel::abort_with(403, "Webhook secret is not configured."));
+    }
 
     if is_invalid_signature(&content, signature.as_deref(), &secret) {
         return Err(laravel::abort_with(403, "Invalid webhook signature."));
@@ -131,7 +139,9 @@ fn is_invalid_signature(content: &[u8], signature: Option<&str>, secret: &str) -
 
     let (timestamp, hashes) = parse_signature(signature);
 
-    if MAXIMUM_VARIANCE > 0 && laravel::now().timestamp().as_second() > timestamp + MAXIMUM_VARIANCE {
+    let now = laravel::now().timestamp().as_second();
+
+    if MAXIMUM_VARIANCE > 0 && (now > timestamp + MAXIMUM_VARIANCE || timestamp > now + MAXIMUM_VARIANCE) {
         return true;
     }
 

@@ -102,7 +102,8 @@ PADDLE_SANDBOX=true
 | `PADDLE_SELLER_ID` | none | Paddle.js's seller ID, used when no client-side token is set |
 | `PADDLE_API_KEY` | none | The API key. `PADDLE_AUTH_CODE` takes precedence when set |
 | `PADDLE_RETAIN_KEY` | none | Your Paddle Retain key, if you use Retain |
-| `PADDLE_WEBHOOK_SECRET` | none | The webhook secret. Without it, webhook signatures are not verified |
+| `PADDLE_WEBHOOK_SECRET` | none | The webhook secret. Without it, the webhook route answers every request with a `403` |
+| `CASHIER_WEBHOOK_VERIFY` | `true` | Set to `false` to accept unsigned webhooks when no secret is set, for local testing only |
 | `PADDLE_SANDBOX` | `false` | Call Paddle's sandbox instead of the live environment |
 | `CASHIER_PATH` | `paddle` | The prefix of Cashier's routes |
 | `CASHIER_WEBHOOK` | none | A webhook URL to report instead of the built-in route |
@@ -452,7 +453,7 @@ You may also listen to `WebhookReceived`, which every webhook dispatches.
 
 ### Verifying webhook signatures
 
-When `PADDLE_WEBHOOK_SECRET` is set, the webhook route runs the `verify_webhook_signature` middleware, which rejects requests whose `Paddle-Signature` doesn't match or is more than five seconds old with a `403`. The route sits outside the `web` group, so it needs no CSRF exception.
+The webhook route runs the `verify_webhook_signature` middleware, which rejects requests whose `Paddle-Signature` doesn't match, is more than five seconds old, or is dated more than five seconds ahead with a `403`. Without `PADDLE_WEBHOOK_SECRET` every webhook is rejected and an error is logged, so a missing secret in production can't let forged events through. For local testing without a secret, set `CASHIER_WEBHOOK_VERIFY=false`; a configured secret is always checked. The route sits outside the `web` group, so it needs no CSRF exception.
 
 ## Single charges
 
@@ -567,6 +568,7 @@ Cashier Paddle lets you swap its models for subclasses with `Cashier::useSubscri
 - The `billable_type` columns store the model's morph name, such as `user`, rather than a PHP class name.
 - Custom Cashier models (`Cashier::useSubscriptionModel` and friends) can't be swapped in; see [Customizing models](#customizing-models).
 - Configuration comes from the environment and `with_config` rather than a published `config/cashier.php`.
+- Webhook signatures are always verified: without `PADDLE_WEBHOOK_SECRET` the webhook route rejects every request (Cashier Paddle accepts unsigned webhooks then), unless `CASHIER_WEBHOOK_VERIFY=false`. Signatures dated more than five seconds ahead are rejected too.
 - `Transaction::refund` and `credit` match partial amounts by price ID, as Cashier Paddle's documentation describes; Cashier Paddle 2.x itself compares the price IDs with the amounts.
 
 ## License

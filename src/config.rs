@@ -33,9 +33,16 @@ pub struct CashierConfig {
     #[env("PADDLE_RETAIN_KEY")]
     pub retain_key: Option<String>,
 
-    /// The secret that signs Paddle's webhooks. Without it, webhook signatures are not verified.
+    /// The secret that signs Paddle's webhooks. Without it, the webhook route rejects every
+    /// request with a `403`, unless `verifies_webhooks` is turned off.
     #[env("PADDLE_WEBHOOK_SECRET")]
     pub webhook_secret: Option<String>,
+
+    /// Whether the webhook route verifies `Paddle-Signature`. On by default; turn it off
+    /// (`CASHIER_WEBHOOK_VERIFY=false`) only for local testing without a secret. A configured
+    /// secret is always checked.
+    #[env("CASHIER_WEBHOOK_VERIFY", default = true)]
+    pub verifies_webhooks: bool,
 
     /// The URI prefix of Cashier's routes, such as the webhook route at `/paddle/webhook`.
     #[env("CASHIER_PATH", default = "paddle")]

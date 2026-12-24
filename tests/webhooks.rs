@@ -710,6 +710,14 @@ async fn webhooks_with_an_invalid_signature_are_rejected(app: Application) -> la
         .await
         .assert_forbidden();
 
+    // A signature more than five seconds in the future...
+    app.post("/paddle/webhook")
+        .header("content-type", "application/json")
+        .header("paddle-signature", signature_header(&content, WEBHOOK_SECRET, now + 6))
+        .body(content.clone())
+        .await
+        .assert_forbidden();
+
     events.assert_nothing_dispatched();
 
     // One of several `h1` hashes matching is enough...
@@ -733,7 +741,42 @@ fn without_secret() -> Application {
 }
 
 #[laravel::test(app = without_secret)]
-async fn webhooks_are_not_verified_without_a_secret(app: Application) -> laravel::Result<()> {
+async fn webhooks_are_rejected_without_a_secret(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+    let content = json!({ "event_type": "subscription.paused", "data": { "id": "sub_123" } }).to_string();
+
+    // No signature...
+    app.post("/paddle/webhook")
+        .header("content-type", "application/json")
+        .body(content.clone())
+        .await
+        .assert_forbidden();
+
+    // A signature made with an empty secret...
+    app.post("/paddle/webhook")
+        .header("content-type", "application/json")
+        .header(
+            "paddle-signature",
+            signature_header(&content, "", laravel::now().timestamp().as_second()),
+        )
+        .body(content)
+        .await
+        .assert_forbidden();
+
+    events.assert_nothing_dispatched();
+
+    Ok(())
+}
+
+fn verification_turned_off() -> Application {
+    common::configure()
+        .with_env("PADDLE_WEBHOOK_SECRET", "")
+        .with_env("CASHIER_WEBHOOK_VERIFY", "false")
+        .create()
+}
+
+#[laravel::test(app = verification_turned_off)]
+async fn webhooks_are_not_verified_when_verification_is_turned_off(app: Application) -> laravel::Result<()> {
     let events = event::fake();
 
     app.post("/paddle/webhook")
@@ -743,6 +786,25 @@ async fn webhooks_are_not_verified_without_a_secret(app: Application) -> laravel
         .assert_ok();
 
     events.assert_dispatched::<WebhookHandled>();
+
+    Ok(())
+}
+
+fn secret_with_verification_turned_off() -> Application {
+    common::configure().with_env("CASHIER_WEBHOOK_VERIFY", "false").create()
+}
+
+#[laravel::test(app = secret_with_verification_turned_off)]
+async fn a_configured_secret_is_always_verified(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+
+    app.post("/paddle/webhook")
+        .header("content-type", "application/json")
+        .body(json!({ "event_type": "subscription.paused", "data": { "id": "sub_123" } }).to_string())
+        .await
+        .assert_forbidden();
+
+    events.assert_nothing_dispatched();
 
     Ok(())
 }
