@@ -849,3 +849,150 @@ async fn the_webhook_url_can_be_overridden() -> laravel::Result<()> {
 
     Ok(())
 }
+
+fn occurred_at(mut payload: Value, occurred_at: &str) -> Value {
+    payload["occurred_at"] = json!(occurred_at);
+    payload
+}
+
+#[laravel::test(app = common::create)]
+async fn an_older_subscription_event_arriving_late_does_not_undo_a_newer_one(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+    let user = create_billable().await?;
+    create_subscription(&user, Subscription::STATUS_ACTIVE).await?;
+
+    // The newer event, canceling the subscription, arrives first...
+    post_webhook(
+        &app,
+        occurred_at(
+            subscription_payload(
+                "subscription.canceled",
+                Subscription::STATUS_CANCELED,
+                json!({ "canceled_at": "2026-12-07T10:00:00Z" }),
+            ),
+            "2026-12-07T10:00:00.000000Z",
+        ),
+    )
+    .await
+    .assert_ok();
+
+    // ...and a retry of an earlier update after it.
+    post_webhook(
+        &app,
+        occurred_at(
+            subscription_payload(
+                "subscription.updated",
+                Subscription::STATUS_ACTIVE,
+                json!({ "paused_at": null, "canceled_at": null }),
+            ),
+            "2026-12-06T09:00:00.000000Z",
+        ),
+    )
+    .await
+    .assert_ok()
+    .assert_see("Webhook Handled");
+
+    let subscription = user.subscription("main").await?.unwrap();
+    assert_eq!(subscription.status, Subscription::STATUS_CANCELED);
+    assert_eq!(subscription.ends_at, Some(time("2026-12-07T10:00:00Z")));
+    assert_eq!(subscription.last_event_at, Some(time("2026-12-07T10:00:00Z")));
+
+    // Both webhooks are received and handled, but only the newer one changed the subscription.
+    events.assert_dispatched_times::<WebhookReceived>(2);
+    events.assert_dispatched_times::<WebhookHandled>(2);
+    events.assert_dispatched_times::<SubscriptionCanceled>(1);
+    events.assert_not_dispatched::<SubscriptionUpdated>();
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn newer_subscription_events_are_applied_in_turn(app: Application) -> laravel::Result<()> {
+    let _cashier = CashierFake::fake::<User>();
+    let user = create_billable().await?;
+    create_subscription(&user, Subscription::STATUS_ACTIVE).await?;
+
+    post_webhook(
+        &app,
+        occurred_at(
+            subscription_payload(
+                "subscription.paused",
+                Subscription::STATUS_PAUSED,
+                json!({ "paused_at": "2026-12-02T10:00:00Z" }),
+            ),
+            "2026-12-02T10:00:00Z",
+        ),
+    )
+    .await
+    .assert_ok();
+
+    post_webhook(
+        &app,
+        occurred_at(
+            subscription_payload(
+                "subscription.updated",
+                Subscription::STATUS_ACTIVE,
+                json!({ "paused_at": null, "canceled_at": null }),
+            ),
+            "2026-12-03T10:00:00Z",
+        ),
+    )
+    .await
+    .assert_ok();
+
+    let subscription = user.subscription("main").await?.unwrap();
+    assert_eq!(subscription.status, Subscription::STATUS_ACTIVE);
+    assert_eq!(subscription.paused_at, None);
+    assert_eq!(subscription.last_event_at, Some(time("2026-12-03T10:00:00Z")));
+
+    // A webhook without `occurred_at` is applied, as before, and keeps the stored time.
+    post_webhook(
+        &app,
+        subscription_payload(
+            "subscription.paused",
+            Subscription::STATUS_PAUSED,
+            json!({ "paused_at": "2026-12-04T10:00:00Z" }),
+        ),
+    )
+    .await
+    .assert_ok();
+
+    let subscription = user.subscription("main").await?.unwrap();
+    assert_eq!(subscription.status, Subscription::STATUS_PAUSED);
+    assert_eq!(subscription.last_event_at, Some(time("2026-12-03T10:00:00Z")));
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_created_subscription_remembers_when_its_event_occurred(app: Application) -> laravel::Result<()> {
+    let _cashier = CashierFake::fake::<User>();
+    let user = create_billable().await?;
+
+    post_webhook(
+        &app,
+        occurred_at(
+            subscription_payload("subscription.created", Subscription::STATUS_ACTIVE, json!({})),
+            "2026-12-05T08:00:00Z",
+        ),
+    )
+    .await
+    .assert_ok();
+
+    // An update that happened before the subscription was created changes nothing.
+    post_webhook(
+        &app,
+        occurred_at(
+            subscription_payload("subscription.updated", Subscription::STATUS_PAST_DUE, json!({})),
+            "2026-12-05T07:59:59Z",
+        ),
+    )
+    .await
+    .assert_ok();
+
+    let subscription = user.subscription("main").await?.unwrap();
+    assert_eq!(subscription.status, Subscription::STATUS_ACTIVE);
+    assert_eq!(subscription.last_event_at, Some(time("2026-12-05T08:00:00Z")));
+
+    Ok(())
+}

@@ -28,6 +28,9 @@ pub struct Subscription {
     pub trial_ends_at: Option<Timestamp>,
     pub paused_at: Option<Timestamp>,
     pub ends_at: Option<Timestamp>,
+    /// When the newest `subscription.*` webhook applied to the subscription occurred, its
+    /// `occurred_at`. An older webhook that arrives later, such as a retry, is skipped.
+    pub last_event_at: Option<Timestamp>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 

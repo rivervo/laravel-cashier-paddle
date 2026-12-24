@@ -24,6 +24,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "2019_05_03_000004_create_transactions_table.rs",
         include_str!("../database/migrations/2019_05_03_000004_create_transactions_table.rs"),
     ),
+    (
+        "2026_12_24_000001_add_last_event_at_to_subscriptions_table.rs",
+        include_str!("../database/migrations/2026_12_24_000001_add_last_event_at_to_subscriptions_table.rs"),
+    ),
 ];
 
 /// Cashier's views, by path inside the `cashier` view namespace.

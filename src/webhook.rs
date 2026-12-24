@@ -8,6 +8,7 @@ use std::sync::Arc;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::config::Section;
 use laravel::container::Inject;
+use laravel::db::{self, Values, col};
 use laravel::http::{IntoResponse, Next, Request, Response, middleware};
 use serde_json::Value;
 use sha2::Sha256;
@@ -367,6 +368,7 @@ impl<B: Billable> AnyBillable for Registered<B> {
                 .paddle_id(required_text(data, "id")?)
                 .status(required_text(data, "status")?)
                 .trial_ends_at(trial_ends_at(data)?)
+                .last_event_at(time::parse_optional(&payload["occurred_at"])?)
                 .await?;
 
             for item in data["items"].as_array().into_iter().flatten() {
@@ -518,15 +520,31 @@ async fn handle_subscription_updated(payload: &Value) -> laravel::Result<()> {
         None
     };
 
-    subscription
-        .update()
-        .status(required_text(data, "status")?)
-        .trial_ends_at(trial_ends_at(data)?)
-        .paused_at(paused_at)
-        .ends_at(ends_at)
-        .await?;
+    let status = required_text(data, "status")?;
+    let trial_ends_at = trial_ends_at(data)?;
 
-    sync_items(subscription.id, &data["items"]).await?;
+    let applied = db::transaction(async |_| {
+        if !claim_event(&mut subscription, payload).await? {
+            return Ok(false);
+        }
+
+        subscription
+            .update()
+            .status(status)
+            .trial_ends_at(trial_ends_at)
+            .paused_at(paused_at)
+            .ends_at(ends_at)
+            .await?;
+
+        sync_items(subscription.id, &data["items"]).await?;
+
+        Ok(true)
+    })
+    .await?;
+
+    if !applied {
+        return Ok(());
+    }
 
     subscription.load(Subscription::items).await?;
 
@@ -545,12 +563,28 @@ async fn handle_subscription_paused(payload: &Value) -> laravel::Result<()> {
         return Ok(());
     };
 
-    subscription
-        .update()
-        .status(required_text(data, "status")?)
-        .paused_at(time::parse_or_now(&data["paused_at"])?)
-        .ends_at(None::<laravel::time::Timestamp>)
-        .await?;
+    let status = required_text(data, "status")?;
+    let paused_at = time::parse_or_now(&data["paused_at"])?;
+
+    let applied = db::transaction(async |_| {
+        if !claim_event(&mut subscription, payload).await? {
+            return Ok(false);
+        }
+
+        subscription
+            .update()
+            .status(status)
+            .paused_at(paused_at)
+            .ends_at(None::<laravel::time::Timestamp>)
+            .await?;
+
+        Ok(true)
+    })
+    .await?;
+
+    if !applied {
+        return Ok(());
+    }
 
     SubscriptionPaused {
         subscription,
@@ -567,12 +601,28 @@ async fn handle_subscription_canceled(payload: &Value) -> laravel::Result<()> {
         return Ok(());
     };
 
-    subscription
-        .update()
-        .status(required_text(data, "status")?)
-        .ends_at(time::parse_or_now(&data["canceled_at"])?)
-        .paused_at(None::<laravel::time::Timestamp>)
-        .await?;
+    let status = required_text(data, "status")?;
+    let ends_at = time::parse_or_now(&data["canceled_at"])?;
+
+    let applied = db::transaction(async |_| {
+        if !claim_event(&mut subscription, payload).await? {
+            return Ok(false);
+        }
+
+        subscription
+            .update()
+            .status(status)
+            .ends_at(ends_at)
+            .paused_at(None::<laravel::time::Timestamp>)
+            .await?;
+
+        Ok(true)
+    })
+    .await?;
+
+    if !applied {
+        return Ok(());
+    }
 
     SubscriptionCanceled {
         subscription,
@@ -580,6 +630,41 @@ async fn handle_subscription_canceled(payload: &Value) -> laravel::Result<()> {
     }
     .dispatch()
     .await
+}
+
+/// Records the webhook's `occurred_at` as the subscription's `last_event_at`, unless a newer
+/// `subscription.*` webhook was already applied: then the webhook is older state that arrived
+/// late, such as a retry, and is skipped (`false`). Paddle doesn't promise to deliver webhooks in
+/// order; Cashier Paddle applies whichever arrives last.
+///
+/// Runs in the caller's transaction: the conditional update holds the row until it commits, so
+/// two webhooks for one subscription are applied one after the other.
+async fn claim_event(subscription: &mut Subscription, payload: &Value) -> laravel::Result<bool> {
+    let Some(occurred_at) = time::parse_optional(&payload["occurred_at"])? else {
+        return Ok(true);
+    };
+
+    let claimed = db::table("subscriptions")
+        .filter(col("id").eq(subscription.id))
+        .filter(col("last_event_at").is_null() | col("last_event_at").le(occurred_at))
+        .update(Values::new().set("last_event_at", occurred_at))
+        .await?;
+
+    if claimed == 0 {
+        tracing::info!(
+            target: "laravel_cashier_paddle",
+            subscription = %subscription.paddle_id,
+            event_type = payload["event_type"].as_str().unwrap_or_default(),
+            occurred_at = %occurred_at,
+            "Paddle webhook skipped: a newer event was already applied to the subscription."
+        );
+
+        return Ok(false);
+    }
+
+    subscription.last_event_at = Some(occurred_at);
+
+    Ok(true)
 }
 
 async fn find_customer(data: &Value) -> laravel::Result<Option<Customer>> {

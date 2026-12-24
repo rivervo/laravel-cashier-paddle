@@ -569,6 +569,7 @@ Cashier Paddle lets you swap its models for subclasses with `Cashier::useSubscri
 - Custom Cashier models (`Cashier::useSubscriptionModel` and friends) can't be swapped in; see [Customizing models](#customizing-models).
 - Configuration comes from the environment and `with_config` rather than a published `config/cashier.php`.
 - Webhook signatures are always verified: without `PADDLE_WEBHOOK_SECRET` the webhook route rejects every request (Cashier Paddle accepts unsigned webhooks then), unless `CASHIER_WEBHOOK_VERIFY=false`. Signatures dated more than five seconds ahead are rejected too.
+- `subscription.*` webhooks are applied in the order they occurred, not the order they arrive: each subscription keeps the `occurred_at` of the newest one applied in `last_event_at`, and an older webhook that arrives later, such as a retry, is skipped and logged instead of undoing newer state. `WebhookReceived` and `WebhookHandled` are still dispatched for it, but not `SubscriptionUpdated`, `SubscriptionPaused` or `SubscriptionCanceled`. Cashier Paddle applies whichever webhook arrives last.
 - `Transaction::refund` and `credit` match partial amounts by price ID, as Cashier Paddle's documentation describes; Cashier Paddle 2.x itself compares the price IDs with the amounts.
 
 ## License

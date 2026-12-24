@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-24
+
+- `subscription.updated`, `subscription.paused` and `subscription.canceled` webhooks are applied in the order they occurred: a new nullable `subscriptions.last_event_at` column keeps the `occurred_at` of the newest one applied (and of `subscription.created`), and an older webhook that arrives later, such as a retry, is skipped and logged instead of undoing newer state. `WebhookReceived` and `WebhookHandled` are still dispatched for it; the subscription's own event isn't. The check and the update run in one transaction. Webhooks without `occurred_at` are applied as before. Cashier Paddle applies whichever webhook arrives last; follows up #2.
+- New migration `2026_12_24_000001_add_last_event_at_to_subscriptions_table`. Applications that run their own copies of the migrations (`ignore_migrations()`) add it with `cashier:publish --migrations`, or add the column themselves.
+
 ## 0.5.0 — 2026-12-24
 
 - Requires laravel-rust 0.5 (`laravel-rust = "0.5"`). No code changes: the crate uses none of the APIs 0.5 changed. 0.5 runs a query once more when the database connection drops, writes included; the webhook's inserts are covered by the unique `paddle_id` columns of customers, subscriptions and transactions and the unique `(subscription_id, price_id)` of subscription items, so a retried insert fails instead of writing a second row. See the [laravel-rust upgrade guide](https://github.com/laravel/rust-framework/blob/v0.5.0/docs/upgrade.md) for the application side.
