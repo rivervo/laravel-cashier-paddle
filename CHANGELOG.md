@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-30
+
+- Requires laravel-rust 0.7 (`laravel-rust = "0.7"`). There is no release of this crate for laravel-rust 0.6; it moves straight from laravel-rust 0.5 to 0.7. The default table names of the models (`customers`, `subscriptions`, `subscription_items`, `transactions`) stay the same under 0.6's new plural rules, and the crate uses none of the other APIs 0.6 and 0.7 changed, so there are no code changes. Applications follow the [laravel-rust upgrade guide](https://github.com/laravel/rust-framework/blob/v0.7.0/docs/upgrade.md).
+- Dependencies: thiserror 2.0.27 (lockfile).
+
 ## 0.6.0 — 2026-12-24
 
 - `subscription.updated`, `subscription.paused` and `subscription.canceled` webhooks are applied in the order they occurred: a new nullable `subscriptions.last_event_at` column keeps the `occurred_at` of the newest one applied (and of `subscription.created`), and an older webhook that arrives later, such as a retry, is skipped and logged instead of undoing newer state. `WebhookReceived` and `WebhookHandled` are still dispatched for it; the subscription's own event isn't. The check and the update run in one transaction. Webhooks without `occurred_at` are applied as before. Cashier Paddle applies whichever webhook arrives last; follows up #2.
